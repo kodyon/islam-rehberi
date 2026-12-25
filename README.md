@@ -1,10 +1,12 @@
-# İslam Rehberi 1.3.0
+# İslam Rehberi — Android Kotlin
 
-- İnternet ve ağ durumu izinleri eklendi; namaz vakitleri Aladhan API üzerinden alınır.
-- Alınan vakitler yerel tercihlere kaydedilir.
-- Kalıcı foreground bildiriminde sıradaki vakit ve kalan süre gösterilir; servis dakikada bir günceller.
-- Ana ekrandaki manuel yenile/izin kontrol butonları kaldırıldı.
-- Gradle Kotlin DSL dosyası temiz biçimde yeniden yazıldı.
-- applicationId aynı: com.impera.islamrehberi. versionCode 4.
+Sürüm 1.2.0 · versionCode 3 · Android 9+.
 
-Not: Bildirim servisi, Android'in foreground service ve bildirim izinlerine tabidir. Üretici pil optimizasyonları ve kullanıcı tarafından bildirim kapatma davranışı etkileyebilir. Sessiz mod otomasyonu bu sürüme dahil değildir; Android Rahatsız Etmeyin erişimi ve kullanıcının açık izni gerektirir.
+- Üst sistem çubuğu boşluğu ve yenilenmiş İslami tasarım.
+- Daha büyük ikonlu alt gezinme.
+- Canlı sensör tabanlı kıble pusulası.
+- Kalıcı 33+33+33 tesbihat sayacı.
+- Namaz vakitleri modern satırlarda; sıradaki vakit vurgulanır.
+- Sıradaki namaza kalan süre saat:dakika:saniye olarak canlı geri sayılır.
+
+Güncelleme kurulumunda applicationId ve imza sertifikası aynı olmalıdır. Debug anahtarları farklı derlemelerde değişebileceği için kalıcı güncelleme için sabit release keystore kullanın.
