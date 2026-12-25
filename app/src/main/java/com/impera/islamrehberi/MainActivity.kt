@@ -20,6 +20,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.*
+import android.speech.tts.TextToSpeech
+import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -49,6 +51,9 @@ class MainActivity : Activity(), SensorEventListener {
     private val countdownHandler=Handler(Looper.getMainLooper())
     private val countdownRunnable=object:Runnable { override fun run(){ updateCountdown(); countdownHandler.postDelayed(this,1000) } }
     private var tasbihCount=0
+    private var accessibilityMode=false
+    private var speechEngine:TextToSpeech?=null
+    private val splashHandler=Handler(Looper.getMainLooper())
     private val green=Color.rgb(13,48,42)
     private val green2=Color.rgb(22,75,63)
     private val gold=Color.rgb(213,177,101)
@@ -67,9 +72,76 @@ class MainActivity : Activity(), SensorEventListener {
         sensorManager=getSystemService(SENSOR_SERVICE) as SensorManager
         tasbihCount=getPreferences(MODE_PRIVATE).getInt("tasbih_count",0)
         createChannel()
-        buildShell()
-        requestPermissionsIfNeeded()
-        findLocationAndLoad()
+        showWelcomeSequence()
+    }
+
+    private fun showWelcomeSequence(){
+        val splash=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER
+            setPadding(dp(28),dp(32),dp(28),dp(32))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(7,38,34),Color.rgb(20,76,64),Color.rgb(8,47,42)))
+        }
+        splash.addView(TextView(this).apply {
+            text="☾"; textSize=54f; gravity=Gravity.CENTER; setTextColor(gold)
+        })
+        splash.addView(TextView(this).apply {
+            text="İSLAM REHBERİ"; textSize=27f; gravity=Gravity.CENTER
+            setTextColor(gold); typeface=android.graphics.Typeface.DEFAULT_BOLD
+            letterSpacing=.08f; setPadding(0,dp(8),0,dp(24))
+        })
+        val message=TextView(this).apply {
+            textSize=23f; gravity=Gravity.CENTER; setTextColor(Color.WHITE)
+            typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
+            setLineSpacing(dp(8).toFloat(),1.05f); minHeight=dp(180)
+            contentDescription="Uygulama açılış mesajı"
+        }
+        splash.addView(message,LinearLayout.LayoutParams(-1,-2))
+        splash.addView(TextView(this).apply {
+            text="Vakit • Huzur • İbadet"; textSize=15f; gravity=Gravity.CENTER
+            setTextColor(Color.rgb(226,213,177)); setPadding(0,dp(28),0,0)
+        })
+        setContentView(splash)
+        val lines=listOf(
+            "Selâmün aleyküm",
+            "Allah’ın rahmeti ve bereketi üzerinize olsun.",
+            "Bu uygulama siz değerli vatandaşlarımız için geliştirilmiştir.",
+            "Yapımcı: Fatih Buğra Şubaş • Kodyon Yazılım",
+            "Bir Allah razı olsun demeniz yeterlidir. Ücret istemez."
+        )
+        var lineIndex=0
+        fun typeLine(){
+            if(lineIndex>=lines.size){
+                splashHandler.postDelayed({
+                    buildShell(); requestPermissionsIfNeeded(); findLocationAndLoad()
+                },1600L)
+                return
+            }
+            val line=lines[lineIndex++]
+            message.text=""
+            var charIndex=0
+            val ticker=object:Runnable{
+                override fun run(){
+                    if(charIndex<line.length){
+                        message.append(line[charIndex].toString()); charIndex++
+                        splashHandler.postDelayed(this,65L)
+                    } else splashHandler.postDelayed({
+                        val eraser=object:Runnable{
+                            override fun run(){
+                                val current=message.text
+                                if(current.isNotEmpty()){
+                                    message.text=current.substring(0,current.length-1)
+                                    splashHandler.postDelayed(this,18L)
+                                } else typeLine()
+                            }
+                        }
+                        splashHandler.post(eraser)
+                    },1500L)
+                }
+            }
+            splashHandler.post(ticker)
+        }
+        typeLine()
     }
 
     private fun createChannel(){
@@ -141,7 +213,7 @@ class MainActivity : Activity(), SensorEventListener {
             setPadding(dp(8),dp(9),dp(8),dp(10))
             background=rounded(intArrayOf(green2,green),0f)
         }
-        val items=listOf(Triple("Vakitler","☼","Vakitler"),Triple("Kıble","🧭","Kıble"),Triple("İbadet","📿","İbadet"),Triple("Dualar","✧","Dualar"))
+        val items=listOf(Triple("Vakitler","☼","Vakitler"),Triple("Takvim","✧","Takvim"),Triple("Kıble","🧭","Kıble"),Triple("İbadet","📿","İbadet"),Triple("Dualar","☾","Dualar"),Triple("Sesli","♿","Erişilebilirlik"))
         items.forEach { (label,icon,page) ->
             val item=LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL
@@ -175,11 +247,11 @@ class MainActivity : Activity(), SensorEventListener {
             val p=LinearLayout.LayoutParams(dp(38),dp(38)); p.marginEnd=dp(10); layoutParams=p
         })
         head.addView(TextView(this).apply {
-            text=title; textSize=18f; setTextColor(green); typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)
+            text=title; textSize=19f; setTextColor(green); typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)
         },LinearLayout.LayoutParams(0,-2,1f))
         box.addView(head)
         if(body.isNotBlank()) box.addView(TextView(this).apply {
-            text=body; textSize=15.5f; setTextColor(ink); setLineSpacing(dp(3).toFloat(),1f)
+            text=body; textSize=17f; setTextColor(ink); setLineSpacing(dp(3).toFloat(),1f)
             setPadding(0,dp(10),0,0)
         })
         val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(12); content.addView(box,p)
@@ -204,12 +276,19 @@ class MainActivity : Activity(), SensorEventListener {
         compassView=null; directionText=null; counterText=null; countdownText=null
         when(page){
             "Vakitler" -> {
-                card("Selâmün aleyküm","Gününüz hayırlı ve bereketli olsun. Allah ibadetlerinizi kabul etsin.","☾")
-                card("Konum","Konum izni verilmişse cihazınızın son bilinen konumu kullanılır.","⌖")
-                if(prayers.isEmpty()) card("Namaz vakitleri","Vakitler henüz yüklenmedi. Konum iznini verin, internet bağlantısını kontrol edip yenileyin.","◷")
-                else {
+                if(prayers.isEmpty()) {
+                    val waiting=card("Bir sonraki vakte kalan süre","Namaz vakitleri konumunuza göre yükleniyor…","⌛")
+                    countdownText=TextView(this).apply { text="--:--:--"; textSize=34f; gravity=Gravity.CENTER; setTextColor(green); typeface=android.graphics.Typeface.DEFAULT_BOLD; setPadding(0,dp(12),0,dp(8)) }
+                    waiting.addView(countdownText)
+                    card("Namaz vakitleri","Vakitler internet bağlantısı ve konum bilgisiyle otomatik alınır.","◷")
+                } else {
                     val next=nextPrayerTarget()?.first
-                    val prayerCard=card("Bugünün namaz vakitleri","Vakitler bulunduğunuz konuma göre hesaplanır.","◷")
+                    val countdownCard=card("Bir sonraki vakte kalan süre","Sıradaki namaz vaktine kalan zaman","⌛")
+                    countdownText=TextView(this).apply { text="--:--:--"; textSize=34f; gravity=Gravity.CENTER; setTextColor(green); typeface=android.graphics.Typeface.DEFAULT_BOLD; setPadding(0,dp(12),0,dp(8)) }
+                    countdownCard.addView(countdownText)
+                    countdownCard.addView(TextView(this).apply { text="Vakit: ${next?.name ?: "—"}"; textSize=16f; gravity=Gravity.CENTER; setTextColor(green2) })
+                    updateCountdown()
+                    val prayerCard=card("Bugünün namaz vakitleri","Bulunduğunuz konuma göre hesaplanır.","◷")
                     prayers.forEach { prayer ->
                         val active=prayer.name==next?.name
                         val line=LinearLayout(this).apply {
@@ -234,24 +313,23 @@ class MainActivity : Activity(), SensorEventListener {
                         val rowLp=LinearLayout.LayoutParams(-1,-2); rowLp.topMargin=dp(7)
                         prayerCard.addView(line,rowLp)
                     }
-                    val countdownCard=card("Bir sonraki vakte kalan süre","Sıradaki namaz vaktine kalan zamanı canlı olarak gösterir.","⌛")
-                    countdownText=TextView(this).apply {
-                        text="Hesaplanıyor…"; textSize=30f; gravity=Gravity.CENTER
-                        setTextColor(green); typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)
-                        setPadding(0,dp(13),0,dp(5))
-                    }
-                    countdownCard.addView(countdownText)
-                    countdownCard.addView(TextView(this).apply {
-                        text="Vakit: ${next?.name ?: "—"}"; textSize=14f; gravity=Gravity.CENTER
-                        setTextColor(green2); setPadding(0,0,0,dp(4))
-                    })
-                    updateCountdown()
                 }
-                card("Mübarek günler",specialDays(),"✧")
                 card("Namaz rekâtları","Sabah: 2 sünnet + 2 farz\nÖğle: 4 ilk sünnet + 4 farz + 2 son sünnet\nİkindi: 4 sünnet + 4 farz\nAkşam: 3 farz + 2 son sünnet\nYatsı: 4 ilk sünnet + 4 farz + 2 son sünnet + 3 vitir","☪")
-                card("Hava durumu","Bu sürümde canlı hava durumu servisi henüz bağlı değil.","☁")
-                actionButton("Vakitleri yenile","↻"){findLocationAndLoad()}
-                actionButton("İzinleri kontrol et","✓"){requestPermissionsIfNeeded()}
+                val weatherCard=card("Hava durumu","Güncel hava durumu yükleniyor…","☁")
+                loadWeather(weatherCard)
+                val access=card("Erişilebilirlik","Görme desteği ve sesli yönlendirme seçenekleri Sesli bölümünde.","♿")
+                access.setOnClickListener { showPage("Erişilebilirlik") }
+            }
+            "Erişilebilirlik" -> {
+                card("Görme desteği","Büyük yazı ve sesli okuma desteği. Mikrofon izni yalnızca sesli komut başlatıldığında istenir.","♿")
+                actionButton("EKRANI SESLİ OKU","🔊"){ speakOut(buildReadableSummary()) }
+                actionButton("SESLE KOMUT VER","🎙"){ startVoiceCommand() }
+                actionButton("EN YAKIN CAMİYİ BUL","🕌"){ findNearestMosque(true) }
+                card("Sesli yönlendirme","En yakın cami bulunduğunda yürüyüş rotası Google Haritalar üzerinden sesli navigasyonla açılır. Adım adım yönlendirme için Haritalar uygulaması gerekir.","ⓘ")
+            }
+            "Takvim" -> {
+                card("Mübarek günler",specialDays(),"✧")
+                card("Geri sayım","Kandil, bayram ve Ramazan tarihleri resmî dinî takvimle doğrulanmalıdır. Bu sürümde kesin tarihli saniye sayacı henüz etkin değildir.","◷")
             }
             "Kıble" -> {
                 card("Canlı kıble pusulası","Telefonu yere paralel ve düz tutun. Telefonun üst kenarını çevirerek altın oku kıble yönüyle hizalayın. Metal ve mıknatıslardan uzak durun.","🧭")
@@ -302,14 +380,125 @@ class MainActivity : Activity(), SensorEventListener {
                 }
             }
             "Dualar" -> {
-                card("Günün duası","Rabbimiz! Bize dünyada iyilik, ahirette de iyilik ver ve bizi ateş azabından koru. (Bakara 2:201)","☾")
-                card("Bereket duası","Allahümme bârik lenâ fî mâ razaktenâ ve kınâ azâben-nâr.","✧")
-                card("Korunma duası","Bismillâhillezî lâ yedurru measmihi şey’ün fil ardı ve lâ fissemâi ve hüves-semîul alîm.","🛡")
-                card("Şifa duası","Allahümme rabben-nâs, ezhibi’l-be’se, işfi ente’ş-Şâfî. Lâ şifâe illâ şifâük.","♡")
-                card("Nazar için","Felak ve Nâs sûreleri ile Âyet’el-Kürsî okunabilir.","✧")
-                card("Namaz sonrası zikir","33 defa Sübhanallah, 33 defa Elhamdülillah, 33 defa Allahu Ekber.","📿")
+                card("Dualar","Bir duaya dokunarak metnini açabilirsiniz.","☾")
+                expandableDua("Günün duası","Rabbimiz! Bize dünyada iyilik, ahirette de iyilik ver ve bizi ateş azabından koru. (Bakara 2:201)")
+                expandableDua("Bereket duası","Allahümme bârik lenâ fî mâ razaktenâ ve kınâ azâben-nâr.")
+                expandableDua("Korunma duası","Bismillâhillezî lâ yedurru measmihi şey’ün fil ardı ve lâ fissemâi ve hüves-semîul alîm.")
+                expandableDua("Şifa duası","Allahümme rabben-nâs, ezhibi’l-be’se, işfi ente’ş-Şâfî. Lâ şifâe illâ şifâük.")
+                expandableDua("Nazar için","Felak ve Nâs sûreleri ile Âyet’el-Kürsî okunabilir.")
+                expandableDua("Namaz sonrası zikir","33 defa Sübhanallah, 33 defa Elhamdülillah, 33 defa Allahu Ekber.")
             }
         }
+    }
+
+    private fun loadWeather(weatherCard:LinearLayout){
+        thread {
+            try{
+                val url="https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto"
+                val current=JSONObject(URL(url).openConnection().apply { connectTimeout=10000; readTimeout=12000 }.getInputStream().bufferedReader().use{it.readText()}).getJSONObject("current")
+                val temp=current.optDouble("temperature_2m"); val humidity=current.optInt("relative_humidity_2m"); val wind=current.optDouble("wind_speed_10m")
+                val code=current.optInt("weather_code")
+                val description=when(code){0->"Açık";1,2->"Az bulutlu";3->"Bulutlu";45,48->"Sisli";51,53,55,61,63,65,80,81,82->"Yağışlı";71,73,75,77,85,86->"Karlı";95,96,99->"Gök gürültülü";else->"Güncel hava"}
+                runOnUiThread{
+                    if(weatherCard.childCount>1){ weatherCard.removeViewAt(1); weatherCard.addView(TextView(this).apply { text="$description  •  ${temp.roundToInt()} °C\nNem %$humidity  •  Rüzgâr ${wind.roundToInt()} km/sa"; textSize=17f; setTextColor(ink); setPadding(0,dp(12),0,0); setLineSpacing(dp(4).toFloat(),1f) }) }
+                }
+            }catch(_:Exception){runOnUiThread{if(weatherCard.childCount>1)(weatherCard.getChildAt(1) as? TextView)?.text="Hava durumu bilgisi şu anda alınamadı."}}
+        }
+    }
+
+    private fun buildReadableSummary():String {
+        val next=nextPrayerTarget()?.first?.let { "Sıradaki vakit ${it.name}." } ?: "Namaz vakitleri henüz yüklenmedi."
+        val times=prayers.joinToString(". ") { "${it.name}, ${it.time}" }
+        return "İslam Rehberi. $next. $times. Görme desteği açıktır. Sesli komut için mikrofon düğmesini kullanabilirsiniz."
+    }
+
+    private fun speakOut(text:String){
+        if(speechEngine==null){
+            speechEngine=TextToSpeech(this){status->
+                if(status==TextToSpeech.SUCCESS){
+                    speechEngine?.language=Locale("tr","TR")
+                    speechEngine?.setSpeechRate(0.88f)
+                    speechEngine?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"islam_readout")
+                }
+            }
+        } else speechEngine?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"islam_readout")
+    }
+
+    private fun startVoiceCommand(){
+        if(ActivityCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.RECORD_AUDIO),45); return
+        }
+        try{
+            val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,"tr-TR")
+                putExtra(RecognizerIntent.EXTRA_PROMPT,"Komutunuzu söyleyin. Örneğin: En yakın cami")
+            }
+            startActivityForResult(intent,46)
+        }catch(_:Exception){ speakOut("Bu cihazda ses tanıma hizmeti kullanılamıyor.") }
+    }
+
+    private fun handleVoiceCommand(command:String){
+        val c=command.lowercase(Locale("tr","TR"))
+        when{
+            c.contains("en yakın cami") || c.contains("yakındaki cami") -> findNearestMosque(true)
+            c.contains("vakit") -> { showPage("Vakitler"); speakOut(buildReadableSummary()) }
+            c.contains("kıble") -> { showPage("Kıble"); speakOut("Kıble pusulası açıldı.") }
+            c.contains("dua") -> { showPage("Dualar"); speakOut("Dualar sayfası açıldı.") }
+            c.contains("takvim") || c.contains("kandil") || c.contains("bayram") -> { showPage("Takvim"); speakOut("Mübarek günler takvimi açıldı.") }
+            else -> speakOut("Komutu anlayamadım. En yakın cami, vakitler, kıble, dualar veya takvim diyebilirsiniz.")
+        }
+    }
+
+    private fun findNearestMosque(speak:Boolean){
+        if(ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED && ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissionsIfNeeded(); speakOut("Yakındaki camiyi bulmak için konum izni gerekiyor."); return
+        }
+        thread {
+            try{
+                val lm=getSystemService(LOCATION_SERVICE) as LocationManager
+                val fine=ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                val loc=(if(fine) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                    ?: throw IllegalStateException("Konum alınamadı")
+                val query="[out:json];(node(around:6000,${loc.latitude},${loc.longitude})[amenity=place_of_worship][religion=muslim];way(around:6000,${loc.latitude},${loc.longitude})[amenity=place_of_worship][religion=muslim];);out center tags;"
+                val conn=URL("https://overpass-api.de/api/interpreter?data="+java.net.URLEncoder.encode(query,"UTF-8")).openConnection().apply { connectTimeout=12000; readTimeout=15000 }
+                val elements=JSONObject(conn.getInputStream().bufferedReader().use{it.readText()}).getJSONArray("elements")
+                var bestName="Cami"; var bestLat=0.0; var bestLon=0.0; var bestDistance=Double.MAX_VALUE
+                for(i in 0 until elements.length()){
+                    val item=elements.getJSONObject(i); val tags=item.optJSONObject("tags") ?: JSONObject()
+                    val name=tags.optString("name","").ifBlank { "Yakındaki cami" }
+                    val lat=if(item.has("lat")) item.optDouble("lat") else item.optJSONObject("center")?.optDouble("lat") ?: continue
+                    val lon=if(item.has("lon")) item.optDouble("lon") else item.optJSONObject("center")?.optDouble("lon") ?: continue
+                    val result=FloatArray(1); android.location.Location.distanceBetween(loc.latitude,loc.longitude,lat,lon,result)
+                    if(result[0]<bestDistance){bestDistance=result[0].toDouble();bestName=name;bestLat=lat;bestLon=lon}
+                }
+                if(bestDistance==Double.MAX_VALUE) throw IllegalStateException("Yakınlarda cami bulunamadı")
+                runOnUiThread{
+                    val distance=bestDistance.roundToInt()
+                    if(speak) speakOut("Sana en yakın camiyi buldum. $bestName. Yaklaşık $distance metre uzaklıkta. Yürüyüş rotasını açıyorum.")
+                    val nav=Intent(Intent.ACTION_VIEW,android.net.Uri.parse("google.navigation:q=$bestLat,$bestLon&mode=w"))
+                    nav.setPackage("com.google.android.apps.maps")
+                    try{startActivity(nav)}catch(_:Exception){startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$bestLat,$bestLon&travelmode=walking")))}
+                }
+            }catch(e:Exception){runOnUiThread{speakOut(e.message ?: "Cami konumu alınamadı. İnternet bağlantınızı kontrol edin.")}}
+        }
+    }
+
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==46 && resultCode==RESULT_OK){
+            val phrase=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if(phrase.isNotBlank()) handleVoiceCommand(phrase)
+        }
+    }
+
+    private fun expandableDua(title:String,body:String){
+        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=rounded(intArrayOf(Color.WHITE,Color.rgb(255,253,247)),20f,Color.rgb(231,216,177)); setPadding(dp(15),dp(13),dp(15),dp(13)) }
+        val heading=TextView(this).apply { text="✧   $title   ▾"; textSize=17f; setTextColor(green); typeface=android.graphics.Typeface.DEFAULT_BOLD; contentDescription="$title duasını aç" }
+        val detail=TextView(this).apply { text=body; textSize=17f; setTextColor(ink); setLineSpacing(dp(5).toFloat(),1f); setPadding(0,dp(12),0,0); visibility=View.GONE }
+        heading.setOnClickListener { detail.visibility=if(detail.visibility==View.VISIBLE) View.GONE else View.VISIBLE; heading.text=if(detail.visibility==View.VISIBLE) "✧   $title   ▴" else "✧   $title   ▾" }
+        panel.addView(heading); panel.addView(detail)
+        val lp=LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(10); content.addView(panel,lp)
     }
 
     private fun incrementTasbih(){
@@ -334,21 +523,21 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun requestPermissionsIfNeeded(){
         val list=mutableListOf<String>()
-        if(ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) list.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if(ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED && ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED) { list.add(Manifest.permission.ACCESS_FINE_LOCATION); list.add(Manifest.permission.ACCESS_COARSE_LOCATION) }
         if(Build.VERSION.SDK_INT>=33 && ActivityCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) list.add(Manifest.permission.POST_NOTIFICATIONS)
         if(list.isNotEmpty()) ActivityCompat.requestPermissions(this,list.toTypedArray(),44)
-        if(Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()){
-            try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)) } catch(_:Exception){}
-        }
     }
 
     private fun findLocationAndLoad(){
         try {
             val lm=getSystemService(LOCATION_SERVICE) as LocationManager
-            if(ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){requestPermissionsIfNeeded();return}
-            val loc=lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if(loc!=null){latitude=loc.latitude;longitude=loc.longitude}
-        } catch(_:Exception){}
+            val fine=ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+            val coarse=ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
+            if(!fine && !coarse){requestPermissionsIfNeeded();return}
+            val loc=(if(fine) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            if(loc==null){ runOnUiThread { Toast.makeText(this,"Konum henüz alınamadı. Açık alanda tekrar deneyin.",Toast.LENGTH_LONG).show() }; return }
+            latitude=loc.latitude;longitude=loc.longitude
+        } catch(_:Exception){ runOnUiThread { Toast.makeText(this,"Konum alınamadı. Konum hizmetlerini kontrol edin.",Toast.LENGTH_LONG).show() }; return }
         loadPrayerTimes()
     }
 
@@ -416,6 +605,14 @@ class MainActivity : Activity(), SensorEventListener {
         val la=Math.toRadians(latitude); val lo=Math.toRadians(longitude)
         return (Math.toDegrees(atan2(sin(ko-lo),cos(la)*tan(ka)-sin(la)*cos(ko-lo)))+360)%360
     }
+
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==44 && grantResults.any{it==PackageManager.PERMISSION_GRANTED}) findLocationAndLoad()
+        if(requestCode==45 && grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) startVoiceCommand()
+    }
+
+    override fun onDestroy(){ super.onDestroy(); splashHandler.removeCallbacksAndMessages(null); speechEngine?.shutdown() }
 
     override fun onResume(){
         super.onResume()
