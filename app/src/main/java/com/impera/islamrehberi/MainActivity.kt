@@ -450,7 +450,7 @@ class MainActivity : Activity(), SensorEventListener {
             paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(2).toFloat(); paint.color=gold; canvas.drawCircle(cx,cy,radius+dp(5),paint)
             paint.strokeWidth=dp(1).toFloat(); paint.color=Color.rgb(196,177,132); canvas.drawCircle(cx,cy,radius-dp(8),paint)
             paint.style=Paint.Style.FILL; paint.textAlign=Paint.Align.CENTER; paint.typeface=android.graphics.Typeface.DEFAULT_BOLD; paint.textSize=dp(14).toFloat(); paint.color=green
-            listOf("K" to -90f,"D" to 0f,"G" to 90f,"B" to 180f).forEach{(s,a)-> val rad=Math.toRadians(a.toDouble()); canvas.drawText(s,cx+cos(rad)*(radius-dp(25)),cy+sin(rad)*(radius-dp(25))+dp(5),paint)}
+            listOf("K" to -90f,"D" to 0f,"G" to 90f,"B" to 180f).forEach{(s,a)-> val rad=Math.toRadians(a.toDouble()); canvas.drawText(s,cx+cos(rad).toFloat()*(radius-dp(25)),cy+sin(rad).toFloat()*(radius-dp(25))+dp(5),paint)}
             canvas.save(); canvas.rotate(qibla-phoneAzimuth,cx,cy)
             val path=Path().apply { moveTo(cx,cy-radius+dp(18)); lineTo(cx-dp(12),cy+dp(8)); lineTo(cx,cy); lineTo(cx+dp(12),cy+dp(8)); close() }
             paint.color=Color.rgb(194,143,48); canvas.drawPath(path,paint)
