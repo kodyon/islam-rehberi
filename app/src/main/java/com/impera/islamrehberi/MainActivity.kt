@@ -13,6 +13,8 @@ import android.hardware.SensorManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -43,6 +45,9 @@ class MainActivity : Activity(), SensorEventListener {
     private var compassView: CompassView?=null
     private var directionText: TextView?=null
     private var counterText: TextView?=null
+    private var countdownText: TextView?=null
+    private val countdownHandler=Handler(Looper.getMainLooper())
+    private val countdownRunnable=object:Runnable { override fun run(){ updateCountdown(); countdownHandler.postDelayed(this,1000) } }
     private var tasbihCount=0
     private val green=Color.rgb(13,48,42)
     private val green2=Color.rgb(22,75,63)
@@ -196,15 +201,51 @@ class MainActivity : Activity(), SensorEventListener {
     private fun showPage(page:String){
         currentPage=page
         content.removeAllViews()
-        compassView=null; directionText=null; counterText=null
+        compassView=null; directionText=null; counterText=null; countdownText=null
         when(page){
             "Vakitler" -> {
                 card("Selâmün aleyküm","Gününüz hayırlı ve bereketli olsun. Allah ibadetlerinizi kabul etsin.","☾")
                 card("Konum","Konum izni verilmişse cihazınızın son bilinen konumu kullanılır.","⌖")
                 if(prayers.isEmpty()) card("Namaz vakitleri","Vakitler henüz yüklenmedi. Konum iznini verin, internet bağlantısını kontrol edip yenileyin.","◷")
                 else {
-                    val next=prayers.firstOrNull { parseTime(it.time)>Calendar.getInstance().timeInMillis }
-                    card("Bugünün namaz vakitleri",prayers.joinToString("\n"){"${it.name.padEnd(10)}  ${it.time}"}+"\n\nSıradaki vakit: ${next?.name ?: "Yarın"}","◷")
+                    val next=nextPrayerTarget()?.first
+                    val prayerCard=card("Bugünün namaz vakitleri","Vakitler bulunduğunuz konuma göre hesaplanır.","◷")
+                    prayers.forEach { prayer ->
+                        val active=prayer.name==next?.name
+                        val line=LinearLayout(this).apply {
+                            orientation=LinearLayout.HORIZONTAL
+                            gravity=Gravity.CENTER_VERTICAL
+                            setPadding(dp(13),dp(11),dp(13),dp(11))
+                            background=rounded(
+                                if(active) intArrayOf(Color.rgb(225,241,226),Color.rgb(241,246,229))
+                                else intArrayOf(Color.rgb(248,247,240),Color.rgb(255,255,255)),18f,
+                                if(active) gold else Color.rgb(235,232,220)
+                            )
+                        }
+                        line.addView(TextView(this).apply {
+                            text=if(active) "✦  ${prayer.name}" else "◦  ${prayer.name}"
+                            textSize=15f; setTextColor(if(active) green2 else ink)
+                            typeface=android.graphics.Typeface.DEFAULT_BOLD
+                        },LinearLayout.LayoutParams(0,-2,1f))
+                        line.addView(TextView(this).apply {
+                            text=prayer.time; textSize=18f; setTextColor(if(active) Color.rgb(160,117,35) else green)
+                            typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)
+                        })
+                        val rowLp=LinearLayout.LayoutParams(-1,-2); rowLp.topMargin=dp(7)
+                        prayerCard.addView(line,rowLp)
+                    }
+                    val countdownCard=card("Bir sonraki vakte kalan süre","Sıradaki namaz vaktine kalan zamanı canlı olarak gösterir.","⌛")
+                    countdownText=TextView(this).apply {
+                        text="Hesaplanıyor…"; textSize=30f; gravity=Gravity.CENTER
+                        setTextColor(green); typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD)
+                        setPadding(0,dp(13),0,dp(5))
+                    }
+                    countdownCard.addView(countdownText)
+                    countdownCard.addView(TextView(this).apply {
+                        text="Vakit: ${next?.name ?: "—"}"; textSize=14f; gravity=Gravity.CENTER
+                        setTextColor(green2); setPadding(0,0,0,dp(4))
+                    })
+                    updateCountdown()
                 }
                 card("Mübarek günler",specialDays(),"✧")
                 card("Namaz rekâtları","Sabah: 2 sünnet + 2 farz\nÖğle: 4 ilk sünnet + 4 farz + 2 son sünnet\nİkindi: 4 sünnet + 4 farz\nAkşam: 3 farz + 2 son sünnet\nYatsı: 4 ilk sünnet + 4 farz + 2 son sünnet + 3 vitir","☪")
@@ -325,6 +366,31 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun nextPrayerTarget():Pair<Prayer,Long>? {
+        if(prayers.isEmpty()) return null
+        val now=System.currentTimeMillis()
+        val candidates=prayers.map { prayer ->
+            var target=parseTime(prayer.time)
+            if(target<=now) target += 24L*60L*60L*1000L
+            prayer to target
+        }
+        return candidates.minByOrNull { it.second }
+    }
+
+    private fun updateCountdown() {
+        val view=countdownText ?: return
+        val target=nextPrayerTarget()
+        if(target==null) {
+            view.text="Vakit bilgisi bekleniyor"
+            return
+        }
+        val remaining=(target.second-System.currentTimeMillis()).coerceAtLeast(0L)/1000L
+        val hours=remaining/3600L
+        val minutes=(remaining%3600L)/60L
+        val seconds=remaining%60L
+        view.text=String.format(Locale.getDefault(),"%02d:%02d:%02d",hours,minutes,seconds)
+    }
+
     private fun parseTime(s:String):Long {
         val parts=s.split(":"); val c=Calendar.getInstance()
         c.set(Calendar.HOUR_OF_DAY,parts[0].toInt());c.set(Calendar.MINUTE,parts[1].toInt());c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0)
@@ -353,11 +419,13 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume(){
         super.onResume()
+        countdownHandler.removeCallbacks(countdownRunnable)
+        countdownHandler.post(countdownRunnable)
         val rotation=sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if(rotation!=null) sensorManager.registerListener(this,rotation,SensorManager.SENSOR_DELAY_UI)
         else sensorManager.getDefaultSensor(Sensor.TYPE_ORIENTATION)?.let{sensorManager.registerListener(this,it,SensorManager.SENSOR_DELAY_UI)}
     }
-    override fun onPause(){super.onPause();sensorManager.unregisterListener(this)}
+    override fun onPause(){super.onPause();sensorManager.unregisterListener(this);countdownHandler.removeCallbacks(countdownRunnable)}
     override fun onSensorChanged(e:SensorEvent){
         if(e.sensor.type==Sensor.TYPE_ROTATION_VECTOR){
             val matrix=FloatArray(9); SensorManager.getRotationMatrixFromVector(matrix,e.values)
